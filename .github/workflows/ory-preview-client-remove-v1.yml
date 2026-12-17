@@ -1,0 +1,40 @@
+---
+name: Remove the URLs of a preview from its Ory preview client
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      ory_preview_client_id:
+        type: string
+        required: true
+      preview_domain:
+        type: string
+        required: true
+      ory_redirect_path:
+        type: string
+        default: ""
+      ory_post_logout_redirect_path:
+        type: string
+        default: ""
+      runs_on:
+        type: string
+        default: ubuntu-latest-arm64
+
+jobs:
+  remove-preview-urls:
+    runs-on: ${{ inputs.runs_on }}
+    permissions: {}
+    steps:
+      - name: Remove the preview URLs from the Ory preview client
+        uses: sencrop/github-workflows/actions/ory-preview-client@master
+        with:
+          mode: remove
+          api_key: ${{ secrets.ORY_API_KEY_STAGING }}
+          client_id: ${{ inputs.ory_preview_client_id }}
+          preview_alias: ${{ inputs.environment }}-${{ github.event.number }}
+          preview_domain: ${{ inputs.preview_domain }}
+          redirect_path: ${{ inputs.ory_redirect_path }}
+          post_logout_redirect_path: ${{ inputs.ory_post_logout_redirect_path }}
