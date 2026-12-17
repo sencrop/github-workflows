@@ -30,6 +30,9 @@ on:
 
 jobs:
   delete-preview:
+    concurrency:
+      group: netlify-preview-${{ github.repository }}-${{ inputs.environment }}-${{ github.event.number }}
+      cancel-in-progress: false
     runs-on: ${{ inputs.runs_on }}
     environment: preview-${{ inputs.environment }}
     permissions: {}
