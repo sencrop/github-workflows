@@ -34,8 +34,11 @@ jobs:
       group: netlify-preview-${{ github.repository }}-${{ inputs.environment }}-${{ github.event.number }}
       cancel-in-progress: false
     runs-on: ${{ inputs.runs_on }}
-    environment: preview-${{ inputs.environment }}
-    permissions: {}
+    environment:
+      name: preview-${{ inputs.environment }}
+      deployment: false
+    permissions:
+      deployments: write
     steps:
       - name: Remove the preview URLs from the Ory preview client
         if: inputs.ory_preview_client_id != ''
@@ -50,9 +53,28 @@ jobs:
           post_logout_redirect_path: ${{ inputs.ory_post_logout_redirect_path }}
 
       - name: Delete the preview from Netlify
+        id: netlify
         if: ${{ !cancelled() }}
         uses: sencrop/github-workflows/actions/netlify-delete-preview@master
         with:
           auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           site_id: ${{ vars.NETLIFY_SITE_ID }}
           preview_alias: ${{ inputs.environment }}-${{ github.event.number }}
+
+      - name: Mark the deployments of the pull request inactive
+        if: ${{ !cancelled() && steps.netlify.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: preview-${{ inputs.environment }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+        run: |
+          # A branch name can come back in a later pull request: only the deployments
+          # made since this one opened belong to it.
+          mapfile -t ids < <(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/deployments" \
+            -f environment="$ENVIRONMENT" -f ref="$HEAD_REF" -F per_page=100 \
+            --jq '.[] | select(.created_at >= env.PR_CREATED_AT) | .id')
+          for id in "${ids[@]}"; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=inactive --silent
+          done
+          echo "Marked ${#ids[@]} deployments of $ENVIRONMENT inactive"

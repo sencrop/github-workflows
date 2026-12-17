@@ -327,7 +327,7 @@ This workflow will restart a running ECS service.
 
 ### netlify-deploy
 
-This workflow will deploy a web application to Netlify.
+This workflow will deploy a web application to Netlify. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site.
 
 ```yaml
 jobs:
@@ -343,7 +343,7 @@ jobs:
 
 ### netlify-deploy-preview
 
-This workflow will deploy a web application in preview mode to Netlify, under the alias `<environment>-<pull request number>`.
+This workflow will deploy a web application in preview mode to Netlify, under the alias `<environment>-<pull request number>`. Each run creates a GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)): the pull request shows it as "View deployment", one per environment.
 
 ```yaml
 jobs:
@@ -376,7 +376,7 @@ Both go through [ory-preview-client](./actions/ory-preview-client), which change
 
 ### netlify-delete-preview
 
-This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, with the `NETLIFY_AUTH_TOKEN` secret and the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment, like `netlify-deploy-preview`. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)).
+This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, with the `NETLIFY_AUTH_TOKEN` secret and the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment, like `netlify-deploy-preview`. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)). It creates no GitHub deployment, and once the Netlify deploys are deleted it marks the `preview-<environment>` deployments of the pull request inactive.
 
 ```yaml
 on:
