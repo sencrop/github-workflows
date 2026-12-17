@@ -36,7 +36,7 @@ jobs:
     steps:
       - name: Remove the preview URLs from the Ory preview client
         if: inputs.ory_preview_client_id != ''
-        uses: sencrop/github-workflows/actions/ory-preview-client@master
+        uses: sencrop/github-workflows/actions/ory-preview-client@cdelfabbro/preview-step-09
         with:
           mode: remove
           api_key: ${{ secrets.ORY_API_KEY_STAGING }}
@@ -48,7 +48,7 @@ jobs:
 
       - name: Delete the preview from Netlify
         if: ${{ !cancelled() }}
-        uses: sencrop/github-workflows/actions/netlify-delete-preview@master
+        uses: sencrop/github-workflows/actions/netlify-delete-preview@cdelfabbro/preview-step-09
         with:
           auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           site_id: ${{ vars.NETLIFY_SITE_ID }}

@@ -93,7 +93,7 @@ jobs:
 
       - name: Register the preview URLs in the Ory preview client
         if: inputs.ory_preview_client_id != ''
-        uses: sencrop/github-workflows/actions/ory-preview-client@master
+        uses: sencrop/github-workflows/actions/ory-preview-client@cdelfabbro/preview-step-09
         with:
           mode: add
           api_key: ${{ secrets.ORY_API_KEY_STAGING }}
