@@ -71,9 +71,11 @@ jobs:
         run: |
           # A branch name can come back in a later pull request: only the deployments
           # made since this one opened belong to it.
-          mapfile -t ids < <(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/deployments" \
+          listed=$(gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/deployments" \
             -f environment="$ENVIRONMENT" -f ref="$HEAD_REF" -F per_page=100 \
             --jq '.[] | select(.created_at >= env.PR_CREATED_AT) | .id')
+          ids=()
+          [ -z "$listed" ] || mapfile -t ids <<<"$listed"
           for id in "${ids[@]}"; do
             gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=inactive --silent
           done
