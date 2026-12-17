@@ -23,7 +23,11 @@ fail() {
 # The branch filter of the API is checked again on each deploy: a deploy of
 # another alias, or of production, must never be deleted.
 deploy_ids=()
-for ((page = 1; page <= 50; page++)); do
+for ((page = 1; ; page++)); do
+  if ((page > 50)); then
+    echo "::error::More than 50 pages of deploys for the alias $PREVIEW_ALIAS: nothing deleted" >&2
+    exit 1
+  fi
   status=$(netlify GET "/sites/$NETLIFY_SITE_ID/deploys?branch=$PREVIEW_ALIAS&per_page=100&page=$page")
   [ "$status" = 200 ] || fail "Cannot list the deploys of the site" "$status"
   [ "$(jq length "$response")" -gt 0 ] || break
