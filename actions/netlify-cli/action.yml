@@ -13,9 +13,35 @@ runs:
     # netlify-cli ships no lockfile: --before resolves its whole dependency tree as
     # of that date, so every run installs the same packages. Move it with the
     # version, to a date after that version was published.
+    - name: Pick the Netlify CLI version
+      id: version
+      run: |
+        echo "netlify_cli=27.29.0" >> "$GITHUB_OUTPUT"
+        echo "dependencies_before=2026-12-12" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - name: Restore the Netlify CLI
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.netlify-cli
+        key: netlify-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.netlify_cli }}-${{ steps.version.outputs.dependencies_before }}
+
     - name: Install the Netlify CLI
-      run: npm install --global --ignore-scripts --no-audit --no-fund --before="$DEPENDENCIES_BEFORE" "netlify-cli@$NETLIFY_CLI_VERSION"
+      if: steps.cache.outputs.cache-hit != 'true'
+      run: npm install --global --prefix ~/.netlify-cli --ignore-scripts --no-audit --no-fund --before="$DEPENDENCIES_BEFORE" "netlify-cli@$NETLIFY_CLI_VERSION"
       shell: bash
       env:
-        NETLIFY_CLI_VERSION: 27.29.0
-        DEPENDENCIES_BEFORE: "2026-12-12T00:00:00Z"
+        NETLIFY_CLI_VERSION: ${{ steps.version.outputs.netlify_cli }}
+        DEPENDENCIES_BEFORE: ${{ steps.version.outputs.dependencies_before }}
+
+    - name: Save the Netlify CLI
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.netlify-cli
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Add the Netlify CLI to the path
+      run: echo "$HOME/.netlify-cli/bin" >> "$GITHUB_PATH"
+      shell: bash
