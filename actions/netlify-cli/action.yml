@@ -1,0 +1,21 @@
+---
+name: Netlify CLI
+description: Install the Netlify CLI at a fixed version
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    # netlify-cli ships no lockfile: --before resolves its whole dependency tree as
+    # of that date, so every run installs the same packages. Move it with the
+    # version, to a date after that version was published.
+    - name: Install the Netlify CLI
+      run: npm install --global --ignore-scripts --no-audit --no-fund --before="$DEPENDENCIES_BEFORE" "netlify-cli@$NETLIFY_CLI_VERSION"
+      shell: bash
+      env:
+        NETLIFY_CLI_VERSION: 27.29.0
+        DEPENDENCIES_BEFORE: "2026-12-12T00:00:00Z"

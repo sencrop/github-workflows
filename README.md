@@ -343,7 +343,7 @@ jobs:
 
 ### netlify-deploy-preview
 
-This workflow will deploy a web application in preview mode to Netlify, under the alias `<environment>-<pull request number>`. Each run creates a GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)): the pull request shows it as "View deployment", one per environment.
+This workflow will deploy a web application in preview mode to Netlify, under the alias `<environment>-<pull request number>`. Each run creates a GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)): the pull request shows it as "View deployment", one per environment. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli).
 
 ```yaml
 jobs:
