@@ -90,9 +90,9 @@ jobs:
           id=$(jq -n --arg ref "$HEAD_REF" --arg environment "$ENVIRONMENT" \
             '{ref: $ref, environment: $environment, transient_environment: true, auto_merge: false, required_contexts: []}' |
             gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
           gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress \
             -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
-          echo "id=$id" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Netlify
         id: deploy
