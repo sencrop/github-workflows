@@ -28,9 +28,28 @@ on:
       runs_on:
         type: string
         default: ubuntu-latest-arm64
+      ory_preview_client_id:
+        description: "ID of the Ory OAuth2 preview client of the front, in the staging project. Empty: no call to Ory"
+        type: string
+        default: ""
+      preview_domain:
+        description: "Preview domain of the front, such as quote.preview.sencrop.com: the preview lives on https://<environment>-<pull request number>.<preview_domain>"
+        type: string
+        default: ""
+      ory_redirect_path:
+        description: "Path of the redirect_uri of the front, empty for the origin itself"
+        type: string
+        default: ""
+      ory_post_logout_redirect_path:
+        description: "Path of the post_logout_redirect_uri of the front, empty for the origin itself"
+        type: string
+        default: ""
 
 jobs:
   deploy-preview:
+    concurrency:
+      group: netlify-preview-${{ github.repository }}-${{ inputs.environment }}-${{ github.event.number }}
+      cancel-in-progress: false
     runs-on: ${{ inputs.runs_on }}
     environment: preview-${{ inputs.environment }}
     permissions:
@@ -74,3 +93,15 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
         timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
+
+      - name: Register the preview URLs in the Ory preview client
+        if: inputs.ory_preview_client_id != ''
+        uses: sencrop/github-workflows/actions/ory-preview-client@master
+        with:
+          mode: add
+          api_key: ${{ secrets.ORY_API_KEY_STAGING }}
+          client_id: ${{ inputs.ory_preview_client_id }}
+          preview_alias: ${{ inputs.environment }}-${{ github.event.number }}
+          preview_domain: ${{ inputs.preview_domain }}
+          redirect_path: ${{ inputs.ory_redirect_path }}
+          post_logout_redirect_path: ${{ inputs.ory_post_logout_redirect_path }}

@@ -1,0 +1,25 @@
+---
+name: Netlify delete preview
+description: Delete every Netlify deploy of a preview alias
+
+inputs:
+  auth_token:
+    description: "Netlify personal access token"
+    required: true
+  site_id:
+    description: "ID of the Netlify site"
+    required: true
+  preview_alias:
+    description: "Netlify alias of the preview, such as staging-42"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Delete the deploys of the preview
+      run: '"${GITHUB_ACTION_PATH}/netlify-delete-preview.sh"'
+      shell: bash
+      env:
+        NETLIFY_AUTH_TOKEN: ${{ inputs.auth_token }}
+        NETLIFY_SITE_ID: ${{ inputs.site_id }}
+        PREVIEW_ALIAS: ${{ inputs.preview_alias }}

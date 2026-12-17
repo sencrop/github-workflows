@@ -343,18 +343,57 @@ jobs:
 
 ### netlify-deploy-preview
 
-This workflow will deploy a web application in preview mode to Netlify.
+This workflow will deploy a web application in preview mode to Netlify, under the alias `<environment>-<pull request number>`.
 
 ```yaml
 jobs:
   deploy:
-    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-v1.yml@master
+    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-preview-v1.yml@master
     secrets: inherit
     with:
       application: my-application
       version: version
       environment: staging or production
       s3_bucket: bucket where the artifacts are published (using the [upload-artifact](https://github.com/sencrop/github-workflows/blob/master/actions/upload-artifact/action.yaml) action)
+```
+
+#### Ory preview client
+
+A front that signs in through Ory registers the URLs of its previews in its preview client of the staging Ory project (see the Preview clients section of the [ory README](https://github.com/sencrop/ory#preview-clients)): the redirect URI and the post logout redirect URI of `https://<environment>-<pull request number>.<preview_domain>`. It passes these inputs to `netlify-deploy-preview`, which adds both URIs after the deployment:
+
+| Input | Value |
+|---|---|
+| `ory_preview_client_id` | ID of the preview client of the front. Without it, the workflow does not call Ory |
+| `preview_domain` | preview domain of the front, such as `quote.preview.sencrop.com` |
+| `ory_redirect_path` | path of the `redirect_uri` of the front, empty for the origin itself |
+| `ory_post_logout_redirect_path` | path of the `post_logout_redirect_uri` of the front, empty for the origin itself |
+
+The organization secret `ORY_API_KEY_STAGING` (Ory key `github - preview`) reaches the workflow through `secrets: inherit`: the repository of the front must have access to it.
+
+`netlify-delete-preview` (below) removes both URIs when the pull request closes, given the same inputs.
+
+Both go through [ory-preview-client](./actions/ory-preview-client), which changes the two lists of the client in a single JSON Patch (`add` or `remove`, never a full rewrite), reads the client again to check the result, and retries when a concurrent write erased it or when Ory answers 429. Adding a URI already present, or removing an absent one, does nothing.
+
+### netlify-delete-preview
+
+This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, with the `NETLIFY_AUTH_TOKEN` secret and the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment, like `netlify-deploy-preview`. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)).
+
+```yaml
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  delete-preview:
+    uses: sencrop/github-workflows/.github/workflows/netlify-delete-preview-v1.yml@master
+    secrets: inherit
+    with:
+      environment: staging
+      # Fronts that sign in through Ory only, with the same values as netlify-deploy-preview:
+      ory_preview_client_id: <oauth2_preview_clients entry of the front in ory/terraform/preproduction.tfvars>
+      preview_domain: quote.preview.sencrop.com
+      ory_redirect_path: /admin/auth-callback
+      ory_post_logout_redirect_path: /admin
 ```
 
 ## RDS workflows

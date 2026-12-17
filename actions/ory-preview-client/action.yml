@@ -1,0 +1,53 @@
+---
+name: Ory preview client
+description: Add the URLs of a pull request preview to an Ory OAuth2 preview client, or remove them
+
+inputs:
+  mode:
+    description: "add or remove"
+    required: true
+  api_key:
+    description: "Ory project API key"
+    required: true
+  client_id:
+    description: "ID of the Ory OAuth2 preview client"
+    required: true
+  preview_alias:
+    description: "Netlify alias of the preview, such as staging-42"
+    required: true
+  preview_domain:
+    description: "Preview domain of the front, such as quote.preview.sencrop.com"
+    required: true
+  redirect_path:
+    description: "Path of the redirect URI, empty for the origin itself"
+    default: ""
+  post_logout_redirect_path:
+    description: "Path of the post logout redirect URI, empty for the origin itself"
+    default: ""
+  ory_url:
+    description: "URL of the Ory project"
+    default: "https://staging.id.sencrop.com"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Update the preview URLs of the Ory client
+      run: |
+        if [ -z "$PREVIEW_ALIAS" ] || [ -z "$PREVIEW_DOMAIN" ]; then
+          echo "::error::preview_alias and preview_domain are required"
+          exit 1
+        fi
+        origin="https://${PREVIEW_ALIAS}.${PREVIEW_DOMAIN}"
+        ORY_REDIRECT_URI="${origin}${REDIRECT_PATH}" \
+          ORY_POST_LOGOUT_REDIRECT_URI="${origin}${POST_LOGOUT_REDIRECT_PATH}" \
+          "${GITHUB_ACTION_PATH}/ory-preview-client.sh" "$MODE"
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        ORY_API_KEY: ${{ inputs.api_key }}
+        ORY_URL: ${{ inputs.ory_url }}
+        ORY_CLIENT_ID: ${{ inputs.client_id }}
+        PREVIEW_ALIAS: ${{ inputs.preview_alias }}
+        PREVIEW_DOMAIN: ${{ inputs.preview_domain }}
+        REDIRECT_PATH: ${{ inputs.redirect_path }}
+        POST_LOGOUT_REDIRECT_PATH: ${{ inputs.post_logout_redirect_path }}
