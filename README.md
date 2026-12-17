@@ -370,7 +370,13 @@ A front that signs in through Ory registers the URLs of its previews in its prev
 
 The organization secret `ORY_API_KEY_STAGING` (Ory key `github - preview`) reaches the workflow through `secrets: inherit`: the repository of the front must have access to it.
 
-The front removes both URIs when the pull request closes, merged or not, with `ory-preview-client-remove`, which takes the same inputs:
+`netlify-delete-preview` (below) removes both URIs when the pull request closes, given the same inputs.
+
+Both go through [ory-preview-client](./actions/ory-preview-client), which changes the two lists of the client in a single JSON Patch (`add` or `remove`, never a full rewrite), reads the client again to check the result, and retries when a concurrent write erased it or when Ory answers 429. Adding a URI already present, or removing an absent one, does nothing.
+
+### netlify-delete-preview
+
+This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, with the `NETLIFY_AUTH_TOKEN` secret and the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment, like `netlify-deploy-preview`. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)).
 
 ```yaml
 on:
@@ -378,18 +384,17 @@ on:
     types: [closed]
 
 jobs:
-  remove-preview-urls:
-    uses: sencrop/github-workflows/.github/workflows/ory-preview-client-remove-v1.yml@master
+  delete-preview:
+    uses: sencrop/github-workflows/.github/workflows/netlify-delete-preview-v1.yml@master
     secrets: inherit
     with:
       environment: staging
+      # Fronts that sign in through Ory only, with the same values as netlify-deploy-preview:
       ory_preview_client_id: <oauth2_preview_clients entry of the front in ory/terraform/preproduction.tfvars>
       preview_domain: quote.preview.sencrop.com
       ory_redirect_path: /admin/auth-callback
       ory_post_logout_redirect_path: /admin
 ```
-
-Both go through [ory-preview-client](./actions/ory-preview-client), which changes the two lists of the client in a single JSON Patch (`add` or `remove`, never a full rewrite), reads the client again to check the result, and retries when a concurrent write erased it or when Ory answers 429. Adding a URI already present, or removing an absent one, does nothing.
 
 ## RDS workflows
 

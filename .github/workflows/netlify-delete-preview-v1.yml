@@ -1,5 +1,5 @@
 ---
-name: Remove the URLs of a preview from its Ory preview client
+name: Delete a preview from netlify
 
 on:
   workflow_call:
@@ -9,13 +9,13 @@ on:
         type: string
         required: true
       ory_preview_client_id:
-        description: "ID of the Ory OAuth2 preview client of the front, in the staging project"
+        description: "ID of the Ory OAuth2 preview client of the front, in the staging project. Empty: no call to Ory"
         type: string
-        required: true
+        default: ""
       preview_domain:
         description: "Preview domain of the front, such as quote.preview.sencrop.com: the preview lives on https://<environment>-<pull request number>.<preview_domain>"
         type: string
-        required: true
+        default: ""
       ory_redirect_path:
         description: "Path of the redirect_uri of the front, empty for the origin itself"
         type: string
@@ -29,11 +29,13 @@ on:
         default: ubuntu-latest-arm64
 
 jobs:
-  remove-preview-urls:
+  delete-preview:
     runs-on: ${{ inputs.runs_on }}
+    environment: preview-${{ inputs.environment }}
     permissions: {}
     steps:
       - name: Remove the preview URLs from the Ory preview client
+        if: inputs.ory_preview_client_id != ''
         uses: sencrop/github-workflows/actions/ory-preview-client@master
         with:
           mode: remove
@@ -43,3 +45,11 @@ jobs:
           preview_domain: ${{ inputs.preview_domain }}
           redirect_path: ${{ inputs.ory_redirect_path }}
           post_logout_redirect_path: ${{ inputs.ory_post_logout_redirect_path }}
+
+      - name: Delete the preview from Netlify
+        if: ${{ !cancelled() }}
+        uses: sencrop/github-workflows/actions/netlify-delete-preview@master
+        with:
+          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_SITE_ID }}
+          preview_alias: ${{ inputs.environment }}-${{ github.event.number }}
