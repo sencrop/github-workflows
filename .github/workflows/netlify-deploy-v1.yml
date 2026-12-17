@@ -86,18 +86,16 @@ jobs:
         with:
           tag: ${{ inputs.environment }}
 
+      - name: Install the Netlify CLI
+        uses: sencrop/github-workflows/actions/netlify-cli@master
+
       - name: Deploy to Netlify
         id: deploy
-        uses: nwtgck/actions-netlify@v4
-        with:
-          publish-dir: ./build
-          production-deploy: true
-          deploy-message: "Deploy from GitHub Actions"
-          netlify-config-path: "./netlify.toml"
-          enable-pull-request-comment: false
-          enable-commit-comment: false
-          enable-commit-status: false
-          enable-github-deployment: false
+        run: |
+          netlify deploy --no-build --dir ./build --prod --message "Deploy from GitHub Actions" --json > "$RUNNER_TEMP/netlify-deploy.json"
+          url=$(jq -r '.url' "$RUNNER_TEMP/netlify-deploy.json")
+          echo "Published on $url, logs: $(jq -r '.logs' "$RUNNER_TEMP/netlify-deploy.json")"
+          echo "deploy-url=$url" >> "$GITHUB_OUTPUT"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}

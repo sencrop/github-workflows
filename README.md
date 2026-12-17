@@ -327,7 +327,7 @@ This workflow will restart a running ECS service.
 
 ### netlify-deploy
 
-This workflow will deploy a web application to Netlify. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site.
+This workflow will deploy a web application to Netlify. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli).
 
 ```yaml
 jobs:
