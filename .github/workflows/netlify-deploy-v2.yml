@@ -160,6 +160,11 @@ jobs:
     needs: [deploy]
     # An explicit result: a skipped attach-to-release would skip this job through success().
     if: ${{ !cancelled() && inputs.track_deployment && needs.deploy.result == 'success' }}
+    # Queued as soon as its deploy ends, before the next deploy can: the tags move in the order
+    # of the deployments. A newer pending run replaces an older one, which leaves the newest tag.
+    concurrency:
+      group: netlify-track-${{ github.repository }}-${{ inputs.environment }}
+      cancel-in-progress: false
     runs-on: ${{ inputs.runs_on }}
     permissions:
       actions: read
