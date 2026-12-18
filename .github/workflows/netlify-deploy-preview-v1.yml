@@ -94,22 +94,22 @@ jobs:
           gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress \
             -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
 
+      - name: Install the Netlify CLI
+        uses: sencrop/github-workflows/actions/netlify-cli@master
+
+      # Without --draft, --alias makes a branch deploy, which the preview domain
+      # of the site does not serve.
       - name: Deploy to Netlify
         id: deploy
-        uses: nwtgck/actions-netlify@v4
-        with:
-          publish-dir: ./build
-          production-deploy: false
-          deploy-message: "Deploy from GitHub Actions"
-          netlify-config-path: ./netlify.toml
-          alias: ${{ inputs.environment }}-${{ github.event.number }}
-          enable-pull-request-comment: false
-          enable-github-deployment: false
-          enable-commit-comment: false
-          enable-commit-status: false
+        run: |
+          netlify deploy --no-build --dir ./build --draft --alias "$PREVIEW_ALIAS" --message "Deploy from GitHub Actions" --json > "$RUNNER_TEMP/netlify-deploy.json"
+          deploy_url=$(jq -r '.deploy_url' "$RUNNER_TEMP/netlify-deploy.json")
+          echo "Deployed on $deploy_url, logs: $(jq -r '.logs' "$RUNNER_TEMP/netlify-deploy.json")"
+          echo "deploy-url=$deploy_url" >> "$GITHUB_OUTPUT"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          PREVIEW_ALIAS: ${{ inputs.environment }}-${{ github.event.number }}
         timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
 
       - name: Register the preview URLs in the Ory preview client
