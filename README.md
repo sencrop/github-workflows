@@ -370,7 +370,7 @@ jobs:
 
 ### netlify-deploy-preview
 
-This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Preview domain](#preview-domain)), the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy-artifact`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
+This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given, the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. `preview_domain` is the preview domain set on the Netlify staging site of the front (see the [dns README](https://github.com/sencrop/dns#preview-domains-frontpreviewsencropcom)). The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy-artifact`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
 
 ```yaml
 jobs:
@@ -396,16 +396,6 @@ jobs:
 `netlify-deploy-preview-v1.yml` does the same from a build stored in S3, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action) instead of `artifact_name`, on the site named by the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment.
 
 Both create the GitHub deployment with [github-preview-deployment-start](./actions/github-preview-deployment-start) and set its final state with [github-preview-deployment-finish](./actions/github-preview-deployment-finish).
-
-#### Preview domain
-
-The previews of a front are served on `https://<environment>-<pull request number>.<front>.preview.sencrop.com` when the Netlify staging site of the front has the preview domain `<front>.preview.sencrop.com`: the setting "Automatic deploy subdomains" of its domain management, `deploy_preview_custom_domain` in the Netlify API (the UI only shows it on a site linked to a repository). Netlify then creates the record in its DNS zone `preview.sencrop.com` and issues the certificate with the wildcard `*.<front>.preview.sencrop.com` on its own: the site needs no link to the repository and no certificate renewal.
-
-A domain can only be on one Netlify site: the previews live on the staging site of the front, never on its production site.
-
-The `preview_domain` input of the workflow takes that domain, such as `quote.preview.sencrop.com`.
-
-The delegation of `preview.sencrop.com` to the Netlify zone is described in the [dns README](https://github.com/sencrop/dns#preview-domains-frontpreviewsencropcom).
 
 #### Storybook preview
 
