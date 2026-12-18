@@ -158,7 +158,8 @@ jobs:
 
   track:
     needs: [deploy]
-    if: inputs.track_deployment
+    # An explicit result: a skipped attach-to-release would skip this job through success().
+    if: ${{ !cancelled() && inputs.track_deployment && needs.deploy.result == 'success' }}
     runs-on: ${{ inputs.runs_on }}
     permissions:
       actions: read
