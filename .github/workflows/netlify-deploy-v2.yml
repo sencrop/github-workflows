@@ -63,7 +63,6 @@ jobs:
             fi
           fi
 
-  # Before the deployment, so that a failed one can be deployed again from the release.
   attach-to-release:
     needs: [check]
     if: inputs.attach_to_release
@@ -88,8 +87,7 @@ jobs:
           echo "Attached $ASSET to the release $VERSION"
 
   deploy:
-    needs: [check, attach-to-release]
-    if: ${{ !cancelled() && needs.check.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.attach-to-release.result) }}
+    needs: [check]
     concurrency:
       group: netlify-deploy-${{ github.repository }}-${{ inputs.environment }}
       cancel-in-progress: false
@@ -158,8 +156,7 @@ jobs:
 
   track:
     needs: [deploy]
-    # An explicit result: a skipped attach-to-release would skip this job through success().
-    if: ${{ !cancelled() && inputs.track_deployment && needs.deploy.result == 'success' }}
+    if: inputs.track_deployment
     # Queued as soon as its deploy ends, before the next deploy can: the tags move in the order
     # of the deployments. A newer pending run replaces an older one, which leaves the newest tag.
     concurrency:

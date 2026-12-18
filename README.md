@@ -334,7 +334,7 @@ The caller writes the Netlify site in its workflow, `netlify_site`: the name of 
 Two inputs turn on more steps:
 
 - `track_deployment`, with `datadog_application` and `version`: sends the Datadog event of the deployment, from the version deployed before (read from the git tag named after the environment, [lookup-deployed-version](./actions/lookup-deployed-version)) to `version`, moves that tag to the deployed commit once the site is published, and sends the duration of the deployment to Datadog. In production, `version` must be a release version, `vX.Y.Z`.
-- `attach_to_release`, with `version`: before publishing, attaches the files to the GitHub release `version`, as `<repository>-<version>.tar.gz`. That archive outlives the artifacts of the run and the retention of Netlify: [release-build-download](./actions/release-build-download) turns it back into an artifact to deploy a release again.
+- `attach_to_release`, with `version`: before publishing, attaches the files to the GitHub release `version`, as `<repository>-<version>.tar.gz`, an archive of the release that outlives the artifacts of the run and the retention of Netlify. A production rollback publishes an earlier deploy in Netlify (Publish deploy).
 
 ```yaml
 # Staging, on every push to master
@@ -356,33 +356,6 @@ jobs:
 ```
 
 A release passes `environment: production`, the production site, the tag of the release as `version`, and `attach_to_release: true`. A Storybook passes neither `track_deployment` nor `attach_to_release`, and an environment of its own (such as `storybook-production`), so that its deployment leaves the one of the front untouched.
-
-To deploy a release again, a workflow run from its tag uploads the archive of the release as the artifact, then deploys it like the release did, without `attach_to_release`:
-
-```yaml
-on:
-  workflow_dispatch:
-
-jobs:
-  download:
-    runs-on: ubuntu-latest-arm64
-    steps:
-      - uses: sencrop/github-workflows/actions/release-build-download@master
-        with:
-          version: ${{ github.ref_name }}
-
-  deploy:
-    needs: [download]
-    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-v2.yml@master
-    secrets: inherit
-    with:
-      artifact_name: build
-      netlify_site: <name of the production site of the front>
-      environment: production
-      track_deployment: true
-      datadog_application: my-application
-      version: ${{ github.ref_name }}
-```
 
 `netlify-deploy-v1.yml` publishes a build stored in S3 instead, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action), on the site named by the `NETLIFY_SITE_ID` variable of the environment, and always tracks the deployment. `netlify-deploy-artifact-v1.yml` publishes an artifact without tracking, given `artifact_name`, `netlify_site` and `environment`.
 
