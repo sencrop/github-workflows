@@ -370,7 +370,7 @@ jobs:
 
 ### netlify-deploy-preview
 
-This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)), the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy-artifact`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
+This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given, the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. `preview_domain` is the preview domain set on the Netlify staging site of the front (see the [dns README](https://github.com/sencrop/dns#preview-domains-frontpreviewsencropcom)). The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy-artifact`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
 
 ```yaml
 jobs:
