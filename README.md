@@ -327,50 +327,41 @@ This workflow will restart a running ECS service.
 
 ### netlify-deploy
 
-This workflow will deploy a web application to Netlify. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli).
-
-```yaml
-jobs:
-  deploy:
-    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-v1.yml@master
-    secrets: inherit
-    with:
-      application: my-application
-      version: version
-      environment: staging or production
-      s3_bucket: bucket where the artifacts are published (using the [upload-artifact](https://github.com/sencrop/github-workflows/blob/master/actions/upload-artifact/action.yaml) action)
-```
-
-### netlify-deploy-artifact
-
-This workflow deploys a site to Netlify from a GitHub Actions artifact of the same run, for sites whose versions are not kept in S3, such as a Storybook. The GitHub deployment of the job, in the environment named after the `environment` input (such as `storybook`), links to the URL of the site.
+This workflow publishes a site to Netlify (`netlify deploy --prod`) from a GitHub Actions artifact of the same run: the staging and production of a front, or a Storybook. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
 
 The caller writes the Netlify site in its workflow, `netlify_site`: the name of the site, the subdomain of its `netlify.app` URL, so that every change of site goes through a review. The workflow finds the ID of that site with the Netlify API ([netlify-site-lookup](./actions/netlify-site-lookup)) and fails when the token reaches no site of that name.
 
+Two inputs turn on more steps:
+
+- `track_deployment`, with `datadog_application` and `version`: sends the Datadog event of the deployment, from the version deployed before (read from the git tag named after the environment, [lookup-deployed-version](./actions/lookup-deployed-version)) to `version`, moves that tag to the deployed commit once the site is published, and sends the duration of the deployment to Datadog. In production, `version` must be a release version, `vX.Y.Z`.
+- `attach_to_release`, with `version`: before publishing, attaches the files to the GitHub release `version`, as `<repository>-<version>.tar.gz`, an archive of the release that outlives the artifacts of the run and the retention of Netlify. A production rollback publishes an earlier deploy in Netlify (Publish deploy).
+
 ```yaml
+# Staging, on every push to master
 jobs:
   build:
-    runs-on: ubuntu-latest-arm64
-    steps:
-      # ...build the site into ./storybook-static
-      - uses: actions/upload-artifact@v7
-        with:
-          name: storybook
-          path: ./storybook-static
+    # ...build the front and upload ./build as the artifact "build"
 
   deploy:
     needs: [build]
-    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-artifact-v1.yml@master
+    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-v2.yml@master
     secrets: inherit
     with:
-      artifact_name: storybook
-      environment: storybook
-      netlify_site: <name of the Storybook site>
+      artifact_name: build
+      netlify_site: <name of the staging site of the front>
+      environment: staging
+      track_deployment: true
+      datadog_application: my-application
+      version: <short SHA of the commit>
 ```
+
+A release passes `environment: production`, the production site, the tag of the release as `version`, and `attach_to_release: true`. A Storybook passes neither `track_deployment` nor `attach_to_release`, and an environment of its own (such as `storybook-production`), so that its deployment leaves the one of the front untouched.
+
+`netlify-deploy-v1.yml` publishes a build stored in S3 instead, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action), on the site named by the `NETLIFY_SITE_ID` variable of the environment, and always tracks the deployment. `netlify-deploy-artifact-v1.yml` publishes an artifact without tracking, given `artifact_name`, `netlify_site` and `environment`.
 
 ### netlify-deploy-preview
 
-This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given, the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. `preview_domain` is the preview domain set on the Netlify staging site of the front (see the [dns README](https://github.com/sencrop/dns#preview-domains-frontpreviewsencropcom)). The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy-artifact`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
+This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given, the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. `preview_domain` is the preview domain set on the Netlify staging site of the front (see the [dns README](https://github.com/sencrop/dns#preview-domains-frontpreviewsencropcom)). The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
 
 ```yaml
 jobs:
@@ -418,7 +409,7 @@ Both go through [ory-preview-client](./actions/ory-preview-client), which change
 
 ### netlify-delete-preview
 
-This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, on the site the caller writes in its workflow (`netlify_site`, like `netlify-deploy-artifact`): when no site of that name is found, nothing is deleted, neither in Netlify nor in Ory. A deploy stuck in the preparing state cannot be deleted: it is left to the retention of Netlify, with a warning. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)). It creates no GitHub deployment, and once the Netlify deploys are deleted it marks the `preview-<environment>` deployments of the pull request inactive.
+This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, on the site the caller writes in its workflow (`netlify_site`, like `netlify-deploy`): when no site of that name is found, nothing is deleted, neither in Netlify nor in Ory. A deploy stuck in the preparing state cannot be deleted: it is left to the retention of Netlify, with a warning. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)). It creates no GitHub deployment, and once the Netlify deploys are deleted it marks the `preview-<environment>` deployments of the pull request inactive.
 
 ```yaml
 on:

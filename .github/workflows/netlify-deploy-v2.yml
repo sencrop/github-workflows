@@ -1,0 +1,180 @@
+---
+name: Deploy a site to netlify
+
+on:
+  workflow_call:
+    inputs:
+      artifact_name:
+        description: "GitHub Actions artifact of the same run holding the files to publish, uploaded with actions/upload-artifact"
+        type: string
+        required: true
+      netlify_site:
+        description: "Name of the Netlify site, the subdomain of its netlify.app URL, written in the workflow of the caller"
+        type: string
+        required: true
+      environment:
+        description: "GitHub environment of the deployment record, such as staging, production or storybook"
+        type: string
+        required: true
+      track_deployment:
+        description: "Track the deployment: Datadog event and duration, git tag named after the environment"
+        type: boolean
+        default: false
+      datadog_application:
+        description: "Application tag of the Datadog event and duration, required with track_deployment"
+        type: string
+        default: ""
+      version:
+        description: "Version deployed, vX.Y.Z in production, required with track_deployment and attach_to_release"
+        type: string
+        default: ""
+      attach_to_release:
+        description: "Attach the files, as <repository>-<version>.tar.gz, to the GitHub release of the version"
+        type: boolean
+        default: false
+      netlify_deploy_timeout:
+        type: number
+        default: 2
+      runs_on:
+        type: string
+        default: ubuntu-latest-arm64
+
+jobs:
+  check:
+    runs-on: ${{ inputs.runs_on }}
+    permissions: {}
+    steps:
+      - name: Check the inputs
+        env:
+          TRACK_DEPLOYMENT: ${{ inputs.track_deployment }}
+          ATTACH_TO_RELEASE: ${{ inputs.attach_to_release }}
+          DATADOG_APPLICATION: ${{ inputs.datadog_application }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$TRACK_DEPLOYMENT" = true ] && { [ -z "$DATADOG_APPLICATION" ] || [ -z "$VERSION" ]; }; then
+            echo "::error::track_deployment requires datadog_application and version"
+            exit 1
+          fi
+          if [ "$ATTACH_TO_RELEASE" = true ] || { [ "$TRACK_DEPLOYMENT" = true ] && [ "$ENVIRONMENT" = production ]; }; then
+            if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::'$VERSION' is not a release version (vX.Y.Z)"
+              exit 1
+            fi
+          fi
+
+  attach-to-release:
+    needs: [check]
+    if: inputs.attach_to_release
+    runs-on: ${{ inputs.runs_on }}
+    permissions:
+      contents: write
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ./build
+
+      - name: Attach the build to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          ASSET: ${{ github.event.repository.name }}-${{ inputs.version }}.tar.gz
+        run: |
+          tar -czf "$RUNNER_TEMP/$ASSET" -C ./build .
+          gh release upload "$VERSION" "$RUNNER_TEMP/$ASSET" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Attached $ASSET to the release $VERSION"
+
+  deploy:
+    needs: [check]
+    concurrency:
+      group: netlify-deploy-${{ github.repository }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    runs-on: ${{ inputs.runs_on }}
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.deploy.outputs.deploy-url }}
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      # The CLI applies the headers and redirects of the netlify.toml of the repository,
+      # and refuses to deploy from the root of a monorepo: only netlify.toml is checked out.
+      # The whole history brings the tags that lookup-deployed-version reads.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ inputs.track_deployment && '0' || '1' }}
+          persist-credentials: false
+          sparse-checkout: /netlify.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ./build
+
+      - name: Look up the Netlify site
+        id: site
+        uses: sencrop/github-workflows/actions/netlify-site-lookup@master
+        with:
+          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          site_name: ${{ inputs.netlify_site }}
+
+      - name: Lookup deployed version
+        if: inputs.track_deployment
+        id: deployed_version
+        uses: sencrop/github-workflows/actions/lookup-deployed-version@master
+        with:
+          environment: ${{ inputs.environment }}
+
+      - name: Notify deployment in progress
+        if: inputs.track_deployment
+        uses: sencrop/github-workflows/actions/notify-deployment-in-progress-v2@master
+        with:
+          application: ${{ inputs.datadog_application }}
+          environment: ${{ inputs.environment }}
+          dd_api_key: ${{ secrets.DD_API_KEY }}
+          former_version: ${{ steps.deployed_version.outputs.version }}
+          new_version: ${{ inputs.version }}
+
+      - name: Install the Netlify CLI
+        uses: sencrop/github-workflows/actions/netlify-cli@master
+
+      - name: Deploy to Netlify
+        id: deploy
+        run: |
+          netlify deploy --no-build --dir ./build --prod --message "Deploy from GitHub Actions" --json > "$RUNNER_TEMP/netlify-deploy.json"
+          url=$(jq -r '.url' "$RUNNER_TEMP/netlify-deploy.json")
+          echo "Published on $url, logs: $(jq -r '.logs' "$RUNNER_TEMP/netlify-deploy.json")"
+          echo "deploy-url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ steps.site.outputs.id }}
+        timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
+
+  track:
+    needs: [deploy]
+    if: inputs.track_deployment
+    # Queued as soon as its deploy ends, before the next deploy can: the tags move in the order
+    # of the deployments. A newer pending run replaces an older one, which leaves the newest tag.
+    concurrency:
+      group: netlify-track-${{ github.repository }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    runs-on: ${{ inputs.runs_on }}
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Add environment tag
+        uses: sencrop/github-workflows/actions/add-git-tag@master
+        with:
+          tag: ${{ inputs.environment }}
+
+      - name: Track deployment time
+        uses: sencrop/github-workflows/actions/track-deployment-time-v2@master
+        with:
+          application: ${{ inputs.datadog_application }}
+          environment: ${{ inputs.environment }}
+          dd_api_key: ${{ secrets.DD_API_KEY }}
