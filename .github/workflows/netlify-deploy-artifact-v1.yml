@@ -8,8 +8,16 @@ on:
         description: "GitHub Actions artifact of the same run holding the files to publish, uploaded with actions/upload-artifact"
         type: string
         required: true
+      netlify_site_id:
+        description: "ID of the Netlify site, written in the workflow of the caller"
+        type: string
+        required: true
+      netlify_site_name:
+        description: "Name of that site: the workflow fails before deploying when the ID belongs to another site"
+        type: string
+        required: true
       environment:
-        description: "GitHub environment of the site, whose NETLIFY_SITE_ID variable names the Netlify site"
+        description: "GitHub environment of the deployment record, such as storybook"
         type: string
         required: true
       netlify_deploy_timeout:
@@ -32,14 +40,25 @@ jobs:
       contents: read
       deployments: write
     steps:
-      # The CLI applies the headers and redirects of the netlify.toml of the repository.
+      # The CLI applies the headers and redirects of the netlify.toml of the repository,
+      # and refuses to deploy from the root of a monorepo: only netlify.toml is checked out.
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: /netlify.toml
+          sparse-checkout-cone-mode: false
 
       - name: Download the build
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.artifact_name }}
           path: ./build
+
+      - name: Check the Netlify site
+        uses: sencrop/github-workflows/actions/netlify-site-check@master
+        with:
+          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ inputs.netlify_site_id }}
+          site_name: ${{ inputs.netlify_site_name }}
 
       - name: Install the Netlify CLI
         uses: sencrop/github-workflows/actions/netlify-cli@master
@@ -53,5 +72,5 @@ jobs:
           echo "deploy-url=$url" >> "$GITHUB_OUTPUT"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          NETLIFY_SITE_ID: ${{ inputs.netlify_site_id }}
         timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
