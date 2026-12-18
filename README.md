@@ -341,21 +341,61 @@ jobs:
       s3_bucket: bucket where the artifacts are published (using the [upload-artifact](https://github.com/sencrop/github-workflows/blob/master/actions/upload-artifact/action.yaml) action)
 ```
 
-### netlify-deploy-preview
+### netlify-deploy-artifact
 
-This workflow will deploy a web application in preview mode to Netlify, under the alias `<environment>-<pull request number>`. Each run creates a GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)): the pull request shows it as "View deployment", one per environment. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli).
+This workflow deploys a site to Netlify from a GitHub Actions artifact of the same run, for sites whose versions are not kept in S3, such as a Storybook. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site. The `NETLIFY_SITE_ID` variable of that environment names the site: a Storybook gets environments of its own (such as `storybook`), the `staging` and `production` environments of a front name the site of the application.
 
 ```yaml
 jobs:
+  build:
+    runs-on: ubuntu-latest-arm64
+    steps:
+      # ...build the site into ./storybook-static
+      - uses: actions/upload-artifact@v7
+        with:
+          name: storybook
+          path: ./storybook-static
+
   deploy:
-    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-preview-v1.yml@master
+    needs: [build]
+    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-artifact-v1.yml@master
     secrets: inherit
     with:
-      application: my-application
-      version: version
-      environment: staging or production
-      s3_bucket: bucket where the artifacts are published (using the [upload-artifact](https://github.com/sencrop/github-workflows/blob/master/actions/upload-artifact/action.yaml) action)
+      artifact_name: storybook
+      environment: storybook
 ```
+
+### netlify-deploy-preview
+
+This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)), the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. The `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment names the site. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
+
+```yaml
+jobs:
+  build:
+    runs-on: ubuntu-latest-arm64
+    steps:
+      # ...build the application into ./build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: ./build
+
+  deploy-preview:
+    needs: [build]
+    uses: sencrop/github-workflows/.github/workflows/netlify-deploy-preview-v2.yml@master
+    secrets: inherit
+    with:
+      artifact_name: build
+      environment: staging
+```
+
+`netlify-deploy-preview-v1.yml` does the same from a build stored in S3, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action) instead of `artifact_name`.
+
+Both create the GitHub deployment with [github-preview-deployment-start](./actions/github-preview-deployment-start) and set its final state with [github-preview-deployment-finish](./actions/github-preview-deployment-finish).
+
+#### Storybook preview
+
+A Storybook preview is a preview of the environment `storybook`: alias `storybook-<pull request number>`, GitHub environment `preview-storybook`, whose `NETLIFY_SITE_ID` variable names the Storybook site. The front builds its Storybook, uploads it as an artifact and passes it to `netlify-deploy-preview-v2.yml` with `environment: storybook`, and its close workflow calls `netlify-delete-preview` with `environment: storybook` (below).
 
 #### Ory preview client
 
