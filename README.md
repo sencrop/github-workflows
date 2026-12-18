@@ -343,7 +343,9 @@ jobs:
 
 ### netlify-deploy-artifact
 
-This workflow deploys a site to Netlify from a GitHub Actions artifact of the same run, for sites whose versions are not kept in S3, such as a Storybook. The GitHub deployment of the job, in the environment named after the `environment` input, links to the URL of the site. The `NETLIFY_SITE_ID` variable of that environment names the site: a Storybook gets environments of its own (such as `storybook`), the `staging` and `production` environments of a front name the site of the application.
+This workflow deploys a site to Netlify from a GitHub Actions artifact of the same run, for sites whose versions are not kept in S3, such as a Storybook. The GitHub deployment of the job, in the environment named after the `environment` input (such as `storybook`), links to the URL of the site.
+
+The caller writes the Netlify site in its workflow, `netlify_site`: the name of the site, the subdomain of its `netlify.app` URL, so that every change of site goes through a review. The workflow finds the ID of that site with the Netlify API ([netlify-site-lookup](./actions/netlify-site-lookup)) and fails when the token reaches no site of that name.
 
 ```yaml
 jobs:
@@ -363,11 +365,12 @@ jobs:
     with:
       artifact_name: storybook
       environment: storybook
+      netlify_site: <name of the Storybook site>
 ```
 
 ### netlify-deploy-preview
 
-This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)), the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. The `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment names the site. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
+This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given (see [Ory preview client](#ory-preview-client)), the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy-artifact`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
 
 ```yaml
 jobs:
@@ -387,15 +390,16 @@ jobs:
     with:
       artifact_name: build
       environment: staging
+      netlify_site: <name of the staging site of the front>
 ```
 
-`netlify-deploy-preview-v1.yml` does the same from a build stored in S3, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action) instead of `artifact_name`.
+`netlify-deploy-preview-v1.yml` does the same from a build stored in S3, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action) instead of `artifact_name`, on the site named by the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment.
 
 Both create the GitHub deployment with [github-preview-deployment-start](./actions/github-preview-deployment-start) and set its final state with [github-preview-deployment-finish](./actions/github-preview-deployment-finish).
 
 #### Storybook preview
 
-A Storybook preview is a preview of the environment `storybook`: alias `storybook-<pull request number>`, GitHub environment `preview-storybook`, whose `NETLIFY_SITE_ID` variable names the Storybook site. The front builds its Storybook, uploads it as an artifact and passes it to `netlify-deploy-preview-v2.yml` with `environment: storybook`, and its close workflow calls `netlify-delete-preview` with `environment: storybook` (below).
+A Storybook preview is a preview of the environment `storybook`: alias `storybook-<pull request number>`, GitHub environment `preview-storybook`. The front builds its Storybook, uploads it as an artifact and passes it to `netlify-deploy-preview-v2.yml` with `environment: storybook` and its Storybook site, and its close workflow calls `netlify-delete-preview` with `environment: storybook` and the same site (below).
 
 #### Ory preview client
 
@@ -416,7 +420,7 @@ Both go through [ory-preview-client](./actions/ory-preview-client), which change
 
 ### netlify-delete-preview
 
-This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, with the `NETLIFY_AUTH_TOKEN` secret and the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment, like `netlify-deploy-preview`. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)). It creates no GitHub deployment, and once the Netlify deploys are deleted it marks the `preview-<environment>` deployments of the pull request inactive.
+This workflow deletes a preview when its pull request closes, merged or not: every Netlify deploy of the alias `<environment>-<pull request number>`, on the site the caller writes in its workflow (`netlify_site`, like `netlify-deploy-artifact`): when no site of that name is found, nothing is deleted, neither in Netlify nor in Ory. A deploy stuck in the preparing state cannot be deleted: it is left to the retention of Netlify, with a warning. With `ory_preview_client_id`, it also removes the URIs of the preview from the Ory preview client of the front (see [Ory preview client](#ory-preview-client)). It creates no GitHub deployment, and once the Netlify deploys are deleted it marks the `preview-<environment>` deployments of the pull request inactive.
 
 ```yaml
 on:
@@ -429,6 +433,7 @@ jobs:
     secrets: inherit
     with:
       environment: staging
+      netlify_site: <name of the staging site of the front, as in its preview workflow>
       # Fronts that sign in through Ory only, with the same values as netlify-deploy-preview:
       ory_preview_client_id: <oauth2_preview_clients entry of the front in ory/terraform/preproduction.tfvars>
       preview_domain: quote.preview.sencrop.com

@@ -8,6 +8,10 @@ on:
         description: "Environment of the preview, the first part of its Netlify alias <environment>-<pull request number>"
         type: string
         required: true
+      netlify_site:
+        description: "Name of the Netlify site, the subdomain of its netlify.app URL, written in the workflow of the caller"
+        type: string
+        required: true
       ory_preview_client_id:
         description: "ID of the Ory OAuth2 preview client of the front, in the staging project. Empty: no call to Ory"
         type: string
@@ -40,6 +44,13 @@ jobs:
     permissions:
       deployments: write
     steps:
+      - name: Look up the Netlify site
+        id: site
+        uses: sencrop/github-workflows/actions/netlify-site-lookup@master
+        with:
+          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          site_name: ${{ inputs.netlify_site }}
+
       - name: Remove the preview URLs from the Ory preview client
         if: inputs.ory_preview_client_id != ''
         uses: sencrop/github-workflows/actions/ory-preview-client@master
@@ -54,11 +65,11 @@ jobs:
 
       - name: Delete the preview from Netlify
         id: netlify
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         uses: sencrop/github-workflows/actions/netlify-delete-preview@master
         with:
           auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          site_id: ${{ vars.NETLIFY_SITE_ID }}
+          site_id: ${{ steps.site.outputs.id }}
           preview_alias: ${{ inputs.environment }}-${{ github.event.number }}
 
       - name: Mark the deployments of the pull request inactive
