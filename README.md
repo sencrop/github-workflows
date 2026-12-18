@@ -357,8 +357,6 @@ jobs:
 
 A release passes `environment: production`, the production site, the tag of the release as `version`, and `attach_to_release: true`. A Storybook passes neither `track_deployment` nor `attach_to_release`, and an environment of its own (such as `storybook-production`), so that its deployment leaves the one of the front untouched.
 
-`netlify-deploy-v1.yml` publishes a build stored in S3 instead, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action), on the site named by the `NETLIFY_SITE_ID` variable of the environment, and always tracks the deployment. `netlify-deploy-artifact-v1.yml` publishes an artifact without tracking, given `artifact_name`, `netlify_site` and `environment`.
-
 ### netlify-deploy-preview
 
 This workflow deploys a pull request preview to Netlify, from a GitHub Actions artifact of the same run, under the alias `<environment>-<pull request number>`. Each run creates a transient GitHub deployment in the environment `preview-<environment>` that links to the preview, `https://<environment>-<pull request number>.<preview_domain>` when `preview_domain` is given, the Netlify URL of the alias otherwise: the pull request shows it as "View deployment", one per environment. `preview_domain` is the preview domain set on the Netlify staging site of the front (see the [dns README](https://github.com/sencrop/dns#preview-domains-frontpreviewsencropcom)). The caller writes the Netlify site in its workflow, `netlify_site`, like `netlify-deploy`. It deploys with the Netlify CLI, at the version fixed in [netlify-cli](./actions/netlify-cli), and applies the `netlify.toml` of the repository.
