@@ -51,13 +51,17 @@ jobs:
       group: netlify-preview-${{ github.repository }}-${{ inputs.environment }}-${{ github.event.number }}
       cancel-in-progress: false
     runs-on: ${{ inputs.runs_on }}
-    environment: preview-${{ inputs.environment }}
+    # A deployment status with a URL marks inactive every earlier non-transient
+    # deployment of its environment, those of the other pull requests included:
+    # the job creates a transient deployment of its own instead.
+    environment:
+      name: preview-${{ inputs.environment }}
+      deployment: false
     permissions:
       actions: write
       id-token: write
       contents: read
-      pull-requests: write
-      statuses: write
+      deployments: write
     steps:
       - uses: actions/checkout@v7
 
@@ -76,7 +80,22 @@ jobs:
           version: ${{ inputs.version }}
           local_dir: ./build
 
+      - name: Start the GitHub deployment
+        id: github_deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: preview-${{ inputs.environment }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          id=$(jq -n --arg ref "$HEAD_REF" --arg environment "$ENVIRONMENT" \
+            '{ref: $ref, environment: $environment, transient_environment: true, auto_merge: false, required_contexts: []}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress \
+            -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+
       - name: Deploy to Netlify
+        id: deploy
         uses: nwtgck/actions-netlify@v4
         with:
           publish-dir: ./build
@@ -84,11 +103,10 @@ jobs:
           deploy-message: "Deploy from GitHub Actions"
           netlify-config-path: ./netlify.toml
           alias: ${{ inputs.environment }}-${{ github.event.number }}
-          enable-pull-request-comment: true
-          overwrites-pull-request-comment: true
+          enable-pull-request-comment: false
           enable-github-deployment: false
           enable-commit-comment: false
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-commit-status: false
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
@@ -105,3 +123,15 @@ jobs:
           preview_domain: ${{ inputs.preview_domain }}
           redirect_path: ${{ inputs.ory_redirect_path }}
           post_logout_redirect_path: ${{ inputs.ory_post_logout_redirect_path }}
+
+      - name: Finish the GitHub deployment
+        if: ${{ always() && steps.github_deployment.outputs.id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYMENT_ID: ${{ steps.github_deployment.outputs.id }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+          PREVIEW_URL: ${{ inputs.preview_domain != '' && format('https://{0}-{1}.{2}', inputs.environment, github.event.number, inputs.preview_domain) || steps.deploy.outputs.deploy-url }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$DEPLOYMENT_ID/statuses" -f state="$STATE" \
+            -f environment_url="$PREVIEW_URL" -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+          echo "Deployment $DEPLOYMENT_ID: $STATE, $PREVIEW_URL"

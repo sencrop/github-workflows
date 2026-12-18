@@ -32,13 +32,13 @@ on:
 jobs:
   deploy:
     runs-on: ${{ inputs.runs_on }}
-    environment: ${{ inputs.environment }}
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.deploy.outputs.deploy-url }}
     permissions:
       actions: write
       id-token: write
       contents: write
-      pull-requests: write
-      statuses: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -87,18 +87,17 @@ jobs:
           tag: ${{ inputs.environment }}
 
       - name: Deploy to Netlify
+        id: deploy
         uses: nwtgck/actions-netlify@v4
         with:
           publish-dir: ./build
           production-deploy: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           deploy-message: "Deploy from GitHub Actions"
           netlify-config-path: "./netlify.toml"
           enable-pull-request-comment: false
-          enable-commit-comment: true
-          overwrites-pull-request-comment: false
-          enable-github-deployment: true
-          github-deployment-environment: ${{ inputs.environment }}
+          enable-commit-comment: false
+          enable-commit-status: false
+          enable-github-deployment: false
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
