@@ -34,11 +34,15 @@ for ((page = 1; ; page++)); do
   mapfile -t -O "${#deploy_ids[@]}" deploy_ids < <(jq -r --arg alias "$PREVIEW_ALIAS" '.[] | select(.branch == $alias and .context != "production") | .id' "$response")
 done
 
+deleted=0
 for id in "${deploy_ids[@]}"; do
   status=$(netlify DELETE "/deploys/$id")
   case $status in
-    200 | 204 | 404) ;;
+    200 | 204 | 404) deleted=$((deleted + 1)) ;;
+    # A deploy stuck in the preparing state cannot be deleted; Netlify drops it
+    # with its retention.
+    405) echo "::warning::Deploy $id left in place (HTTP 405): $(jq -c '.message // .' "$response" 2>/dev/null || cat "$response")" ;;
     *) fail "Cannot delete the deploy $id" "$status" ;;
   esac
 done
-echo "Deleted ${#deploy_ids[@]} deploys of the alias $PREVIEW_ALIAS"
+echo "Deleted $deleted deploys of the alias $PREVIEW_ALIAS"

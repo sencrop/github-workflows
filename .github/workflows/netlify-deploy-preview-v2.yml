@@ -8,12 +8,8 @@ on:
         description: "GitHub Actions artifact of the same run holding the files to publish, uploaded with actions/upload-artifact"
         type: string
         required: true
-      netlify_site_id:
-        description: "ID of the Netlify site, written in the workflow of the caller"
-        type: string
-        required: true
-      netlify_site_name:
-        description: "Name of that site: the workflow fails before deploying when the ID belongs to another site"
+      netlify_site:
+        description: "Name of the Netlify site, the subdomain of its netlify.app URL, written in the workflow of the caller"
         type: string
         required: true
       environment:
@@ -70,12 +66,12 @@ jobs:
           name: ${{ inputs.artifact_name }}
           path: ./build
 
-      - name: Check the Netlify site
-        uses: sencrop/github-workflows/actions/netlify-site-check@master
+      - name: Look up the Netlify site
+        id: site
+        uses: sencrop/github-workflows/actions/netlify-site-lookup@master
         with:
           auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          site_id: ${{ inputs.netlify_site_id }}
-          site_name: ${{ inputs.netlify_site_name }}
+          site_name: ${{ inputs.netlify_site }}
 
       - name: Start the GitHub deployment
         id: github_deployment
@@ -97,7 +93,7 @@ jobs:
           echo "deploy-url=$deploy_url" >> "$GITHUB_OUTPUT"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ inputs.netlify_site_id }}
+          NETLIFY_SITE_ID: ${{ steps.site.outputs.id }}
           PREVIEW_ALIAS: ${{ inputs.environment }}-${{ github.event.number }}
         timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
 

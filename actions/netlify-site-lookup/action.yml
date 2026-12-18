@@ -1,0 +1,42 @@
+---
+name: Netlify site lookup
+description: Find the ID of a Netlify site from its name
+
+inputs:
+  auth_token:
+    description: "Netlify personal access token"
+    required: true
+  site_name:
+    description: "Name of the site, the subdomain of its netlify.app URL, such as staging-storybook-factory"
+    required: true
+
+outputs:
+  id:
+    description: "ID of the site"
+    value: ${{ steps.lookup.outputs.id }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Look up the site
+      id: lookup
+      shell: bash
+      env:
+        NETLIFY_AUTH_TOKEN: ${{ inputs.auth_token }}
+        NETLIFY_SITE_NAME: ${{ inputs.site_name }}
+      run: |
+        if ! [[ "$NETLIFY_SITE_NAME" =~ ^[a-z0-9-]+$ ]]; then
+          echo "::error::'$NETLIFY_SITE_NAME' is not a Netlify site name"
+          exit 1
+        fi
+        response=$(mktemp)
+        # The token goes through curl's config on stdin, out of the process arguments.
+        status=$(curl -sS -o "$response" -w '%{http_code}' -K - "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_NAME.netlify.app" \
+          <<<"header = \"Authorization: Bearer $NETLIFY_AUTH_TOKEN\"")
+        if [ "$status" != 200 ] || [ "$(jq -r .name "$response")" != "$NETLIFY_SITE_NAME" ]; then
+          echo "::error::No Netlify site named $NETLIFY_SITE_NAME for this token (HTTP $status)"
+          exit 1
+        fi
+        id=$(jq -r .id "$response")
+        echo "Netlify site $NETLIFY_SITE_NAME: $id"
+        echo "id=$id" >> "$GITHUB_OUTPUT"
