@@ -67,7 +67,7 @@ jobs:
 
       - name: Notify
         if: ${{ steps.check.outputs.alert == 'true' || inputs.always_notify }}
-        uses: slackapi/slack-github-action@v4.0.0
+        uses: slackapi/slack-github-action@v4.1.0
         with:
           method: chat.postMessage
           token: ${{ secrets.SLACK_BOT_TOKEN }}
