@@ -1,0 +1,103 @@
+---
+name: Deploy a preview to netlify from a GitHub artifact
+
+on:
+  workflow_call:
+    inputs:
+      artifact_name:
+        description: "GitHub Actions artifact of the same run holding the files to publish, uploaded with actions/upload-artifact"
+        type: string
+        required: true
+      environment:
+        description: "Environment of the preview: the alias is <environment>-<pull request number>, the GitHub environment preview-<environment>"
+        type: string
+        required: true
+      netlify_deploy_timeout:
+        type: number
+        default: 2
+      runs_on:
+        type: string
+        default: ubuntu-latest-arm64
+      ory_preview_client_id:
+        description: "ID of the Ory OAuth2 preview client of the front, in the staging project. Empty: no call to Ory"
+        type: string
+        default: ""
+      preview_domain:
+        description: "Preview domain of the front, such as quote.preview.sencrop.com: the preview lives on https://<environment>-<pull request number>.<preview_domain>"
+        type: string
+        default: ""
+      ory_redirect_path:
+        description: "Path of the redirect_uri of the front, empty for the origin itself"
+        type: string
+        default: ""
+      ory_post_logout_redirect_path:
+        description: "Path of the post_logout_redirect_uri of the front, empty for the origin itself"
+        type: string
+        default: ""
+
+jobs:
+  deploy-preview:
+    concurrency:
+      group: netlify-preview-${{ github.repository }}-${{ inputs.environment }}-${{ github.event.number }}
+      cancel-in-progress: false
+    runs-on: ${{ inputs.runs_on }}
+    # The automatic deployment of the job is not transient: see github-preview-deployment-start.
+    environment:
+      name: preview-${{ inputs.environment }}
+      deployment: false
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      # The CLI applies the headers and redirects of the netlify.toml of the repository.
+      - uses: actions/checkout@v7
+
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ./build
+
+      - name: Start the GitHub deployment
+        id: github_deployment
+        uses: sencrop/github-workflows/actions/github-preview-deployment-start@master
+        with:
+          environment: preview-${{ inputs.environment }}
+
+      - name: Install the Netlify CLI
+        uses: sencrop/github-workflows/actions/netlify-cli@master
+
+      # Without --draft, --alias makes a branch deploy, which the preview domain
+      # of the site does not serve.
+      - name: Deploy to Netlify
+        id: deploy
+        run: |
+          netlify deploy --no-build --dir ./build --draft --alias "$PREVIEW_ALIAS" --message "Deploy from GitHub Actions" --json > "$RUNNER_TEMP/netlify-deploy.json"
+          deploy_url=$(jq -r '.deploy_url' "$RUNNER_TEMP/netlify-deploy.json")
+          echo "Deployed on $deploy_url, logs: $(jq -r '.logs' "$RUNNER_TEMP/netlify-deploy.json")"
+          echo "deploy-url=$deploy_url" >> "$GITHUB_OUTPUT"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          PREVIEW_ALIAS: ${{ inputs.environment }}-${{ github.event.number }}
+        timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
+
+      - name: Register the preview URLs in the Ory preview client
+        if: inputs.ory_preview_client_id != ''
+        uses: sencrop/github-workflows/actions/ory-preview-client@master
+        with:
+          mode: add
+          api_key: ${{ secrets.ORY_API_KEY_STAGING }}
+          client_id: ${{ inputs.ory_preview_client_id }}
+          preview_alias: ${{ inputs.environment }}-${{ github.event.number }}
+          preview_domain: ${{ inputs.preview_domain }}
+          redirect_path: ${{ inputs.ory_redirect_path }}
+          post_logout_redirect_path: ${{ inputs.ory_post_logout_redirect_path }}
+
+      - name: Finish the GitHub deployment
+        if: ${{ always() && steps.github_deployment.outputs.id != '' }}
+        uses: sencrop/github-workflows/actions/github-preview-deployment-finish@master
+        with:
+          deployment_id: ${{ steps.github_deployment.outputs.id }}
+          state: ${{ job.status == 'success' && 'success' || 'failure' }}
+          environment_url: ${{ inputs.preview_domain != '' && format('https://{0}-{1}.{2}', inputs.environment, github.event.number, inputs.preview_domain) || steps.deploy.outputs.deploy-url }}

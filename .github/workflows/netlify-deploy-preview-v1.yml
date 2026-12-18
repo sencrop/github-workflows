@@ -51,9 +51,7 @@ jobs:
       group: netlify-preview-${{ github.repository }}-${{ inputs.environment }}-${{ github.event.number }}
       cancel-in-progress: false
     runs-on: ${{ inputs.runs_on }}
-    # A deployment status with a URL marks inactive every earlier non-transient
-    # deployment of its environment, those of the other pull requests included:
-    # the job creates a transient deployment of its own instead.
+    # The automatic deployment of the job is not transient: see github-preview-deployment-start.
     environment:
       name: preview-${{ inputs.environment }}
       deployment: false
@@ -82,17 +80,9 @@ jobs:
 
       - name: Start the GitHub deployment
         id: github_deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ENVIRONMENT: preview-${{ inputs.environment }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          id=$(jq -n --arg ref "$HEAD_REF" --arg environment "$ENVIRONMENT" \
-            '{ref: $ref, environment: $environment, transient_environment: true, auto_merge: false, required_contexts: []}' |
-            gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress \
-            -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+        uses: sencrop/github-workflows/actions/github-preview-deployment-start@master
+        with:
+          environment: preview-${{ inputs.environment }}
 
       - name: Install the Netlify CLI
         uses: sencrop/github-workflows/actions/netlify-cli@master
@@ -126,12 +116,8 @@ jobs:
 
       - name: Finish the GitHub deployment
         if: ${{ always() && steps.github_deployment.outputs.id != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOYMENT_ID: ${{ steps.github_deployment.outputs.id }}
-          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
-          PREVIEW_URL: ${{ inputs.preview_domain != '' && format('https://{0}-{1}.{2}', inputs.environment, github.event.number, inputs.preview_domain) || steps.deploy.outputs.deploy-url }}
-        run: |
-          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$DEPLOYMENT_ID/statuses" -f state="$STATE" \
-            -f environment_url="$PREVIEW_URL" -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
-          echo "Deployment $DEPLOYMENT_ID: $STATE, $PREVIEW_URL"
+        uses: sencrop/github-workflows/actions/github-preview-deployment-finish@master
+        with:
+          deployment_id: ${{ steps.github_deployment.outputs.id }}
+          state: ${{ job.status == 'success' && 'success' || 'failure' }}
+          environment_url: ${{ inputs.preview_domain != '' && format('https://{0}-{1}.{2}', inputs.environment, github.event.number, inputs.preview_domain) || steps.deploy.outputs.deploy-url }}

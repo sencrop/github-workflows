@@ -1,0 +1,29 @@
+---
+name: Finish a GitHub preview deployment
+description: Set the final state of a GitHub deployment and its link
+
+inputs:
+  deployment_id:
+    description: "ID of the GitHub deployment, from github-preview-deployment-start"
+    required: true
+  state:
+    description: "success or failure"
+    required: true
+  environment_url:
+    description: "URL of the preview, shown as View deployment on the pull request"
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set the deployment status
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+        STATE: ${{ inputs.state }}
+        ENVIRONMENT_URL: ${{ inputs.environment_url }}
+      run: |
+        gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$DEPLOYMENT_ID/statuses" -f state="$STATE" \
+          -f environment_url="$ENVIRONMENT_URL" -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+        echo "Deployment $DEPLOYMENT_ID: $STATE, $ENVIRONMENT_URL"

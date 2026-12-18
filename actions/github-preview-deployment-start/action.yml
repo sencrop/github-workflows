@@ -1,0 +1,40 @@
+---
+name: Start a GitHub preview deployment
+description: Create a transient GitHub deployment of the pull request branch, in progress
+
+inputs:
+  environment:
+    description: "GitHub environment of the deployment, such as preview-staging"
+    required: true
+
+outputs:
+  id:
+    description: "ID of the GitHub deployment, empty when its creation failed"
+    value: ${{ steps.create.outputs.id }}
+
+runs:
+  using: "composite"
+  steps:
+    # A deployment status with a URL marks inactive every earlier non-transient
+    # deployment of its environment, those of the other pull requests included.
+    - name: Create the deployment
+      id: create
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        HEAD_REF: ${{ github.head_ref }}
+      run: |
+        id=$(jq -n --arg ref "$HEAD_REF" --arg environment "$ENVIRONMENT" \
+          '{ref: $ref, environment: $environment, transient_environment: true, auto_merge: false, required_contexts: []}' |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+        echo "id=$id" >> "$GITHUB_OUTPUT"
+
+    - name: Mark the deployment in progress
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEPLOYMENT_ID: ${{ steps.create.outputs.id }}
+      run: |
+        gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$DEPLOYMENT_ID/statuses" -f state=in_progress \
+          -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
