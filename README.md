@@ -393,9 +393,7 @@ jobs:
       netlify_site: <name of the staging site of the front>
 ```
 
-`netlify-deploy-preview-v1.yml` does the same from a build stored in S3, given `application`, `version` and `s3_bucket` (published with the [upload-artifact](./actions/upload-artifact/action.yaml) action) instead of `artifact_name`, on the site named by the `NETLIFY_SITE_ID` variable of the `preview-<environment>` environment.
-
-Both create the GitHub deployment with [github-preview-deployment-start](./actions/github-preview-deployment-start) and set its final state with [github-preview-deployment-finish](./actions/github-preview-deployment-finish).
+It creates the GitHub deployment with [github-preview-deployment-start](./actions/github-preview-deployment-start) and sets its final state with [github-preview-deployment-finish](./actions/github-preview-deployment-finish).
 
 #### Storybook preview
 
