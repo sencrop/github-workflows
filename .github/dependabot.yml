@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/actions/*" # composite actions
+    schedule:
+      interval: "weekly"
+      day: monday
+    commit-message:
+      prefix: "ci"
+    groups:
+      # Actions rarely break: a single PR for all of them, majors included
+      github-actions:
+        patterns: ["*"]
