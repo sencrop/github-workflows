@@ -40,18 +40,9 @@ on:
         default: ubuntu-latest-arm64
 
 jobs:
-  deploy:
-    concurrency:
-      group: netlify-deploy-${{ github.repository }}-${{ inputs.environment }}
-      cancel-in-progress: false
+  check:
     runs-on: ${{ inputs.runs_on }}
-    environment:
-      name: ${{ inputs.environment }}
-      url: ${{ steps.deploy.outputs.deploy-url }}
-    permissions:
-      actions: read
-      contents: write
-      deployments: write
+    permissions: {}
     steps:
       - name: Check the inputs
         env:
@@ -72,12 +63,51 @@ jobs:
             fi
           fi
 
+  # Before the deployment, so that a failed one can be deployed again from the release.
+  attach-to-release:
+    needs: [check]
+    if: inputs.attach_to_release
+    runs-on: ${{ inputs.runs_on }}
+    permissions:
+      contents: write
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ./build
+
+      - name: Attach the build to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          ASSET: ${{ github.event.repository.name }}-${{ inputs.version }}.tar.gz
+        run: |
+          tar -czf "$RUNNER_TEMP/$ASSET" -C ./build .
+          gh release upload "$VERSION" "$RUNNER_TEMP/$ASSET" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Attached $ASSET to the release $VERSION"
+
+  deploy:
+    needs: [check, attach-to-release]
+    if: ${{ !cancelled() && needs.check.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.attach-to-release.result) }}
+    concurrency:
+      group: netlify-deploy-${{ github.repository }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    runs-on: ${{ inputs.runs_on }}
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.deploy.outputs.deploy-url }}
+    permissions:
+      contents: read
+      deployments: write
+    steps:
       # The CLI applies the headers and redirects of the netlify.toml of the repository,
       # and refuses to deploy from the root of a monorepo: only netlify.toml is checked out.
       # The whole history brings the tags that lookup-deployed-version reads.
       - uses: actions/checkout@v7
         with:
           fetch-depth: ${{ inputs.track_deployment && '0' || '1' }}
+          persist-credentials: false
           sparse-checkout: /netlify.toml
           sparse-checkout-cone-mode: false
 
@@ -93,18 +123,6 @@ jobs:
         with:
           auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           site_name: ${{ inputs.netlify_site }}
-
-      # Before the deployment, so that a failed one can be deployed again from the release.
-      - name: Attach the build to the release
-        if: inputs.attach_to_release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-          ASSET: ${{ github.event.repository.name }}-${{ inputs.version }}.tar.gz
-        run: |
-          tar -czf "$RUNNER_TEMP/$ASSET" -C ./build .
-          gh release upload "$VERSION" "$RUNNER_TEMP/$ASSET" --clobber --repo "$GITHUB_REPOSITORY"
-          echo "Attached $ASSET to the release $VERSION"
 
       - name: Lookup deployed version
         if: inputs.track_deployment
@@ -138,14 +156,20 @@ jobs:
           NETLIFY_SITE_ID: ${{ steps.site.outputs.id }}
         timeout-minutes: ${{ inputs.netlify_deploy_timeout }}
 
+  track:
+    needs: [deploy]
+    if: inputs.track_deployment
+    runs-on: ${{ inputs.runs_on }}
+    permissions:
+      actions: read
+      contents: write
+    steps:
       - name: Add environment tag
-        if: inputs.track_deployment
         uses: sencrop/github-workflows/actions/add-git-tag@master
         with:
           tag: ${{ inputs.environment }}
 
       - name: Track deployment time
-        if: inputs.track_deployment
         uses: sencrop/github-workflows/actions/track-deployment-time-v2@master
         with:
           application: ${{ inputs.datadog_application }}
